@@ -2,6 +2,8 @@
 
 A requirements readiness check for agentic testing: it catches requirements rot (missing, vague, contradictory, stale or trapped requirements) before testing starts.
 
+Why it exists: [AI wrote 100 test cases. Shame about the requirements rot.](https://beththetester.com/2026/12/23/ai-wrote-100-test-cases-shame-about-the-requirements-rot/)
+
 Give it a user story in any format (Gherkin, bullets, a Slack dump, a definition of done, a Jira ticket) and it returns:
 
 - a **risk-based readiness score** and verdict: `ready`, `start_with_gaps` or `not_ready`. Low-risk tweaks can start with gaps logged; high-risk flows (money, personal data, security) are held when a gap would change what "correct" means,
