@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requirements rot insights</title>
+<meta name="claude:search" content="An insights dashboard for a requirements readiness checker. It shows how many user stories were judged not ready, average readiness scores, the types of requirements rot found, risk mix, and a table of every check with cost and time. Clean light cards with bar charts and a dot chart, similar to an LLM observability dashboard.">
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e3e3df;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececec;
+  --seq: #257de0;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  --low: #84b9f3; --medium: #257de0; --high: #0e3d7e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+    --seq: #338ced; --low: #1757ac; --medium: #338ced; --high: #9dc8f7;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+    --seq: #338ced; --low: #1757ac; --medium: #338ced; --high: #9dc8f7;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 24px 20px 48px; }
+.wrap { max-width: 1100px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--text-secondary); margin: 0 0 20px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.filters button { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.tile .label { color: var(--text-secondary); font-size: 12px; }
+.tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tile .note { color: var(--text-secondary); font-size: 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 2px; }
+.card .hint { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
+.bar-row { display: grid; grid-template-columns: 150px 1fr 40px; align-items: center; gap: 8px; margin: 6px 0; }
+.bar-row .name { font-size: 13px; }
+.bar-track { height: 14px; position: relative; }
+.bar { height: 14px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.bar-row .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.bar-row:hover .bar { filter: brightness(1.1); }
+.icon { display: inline-block; width: 16px; text-align: center; margin-right: 4px; font-weight: 700; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 500; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); white-space: nowrap; }
+.table-wrap { overflow-x: auto; }
+#tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1); padding: 6px 9px; border-radius: 6px; font-size: 12px; max-width: 260px; display: none; z-index: 10; }
+.empty { color: var(--text-secondary); padding: 40px 0; text-align: center; }
+.foot { color: var(--text-secondary); font-size: 12px; margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <h1>Requirements rot insights</h1>
+  <p class="sub" id="sub"></p>
+  <div class="filters" id="filters" role="group" aria-label="Time range"></div>
+  <div id="content"></div>
+  <p class="foot">Built from runs/runs.jsonl by <code>npm run dashboard</code>. Verdicts use the current rules (no blocking gaps and 70+ is ready). Costs are estimates at list price.</p>
+</div>
+</div>
+<div id="tip" role="tooltip"></div>
+<script id="runs-data" type="application/json">__RUNS__</script>
+<script>
+(function () {
+  const ALL = JSON.parse(document.getElementById("runs-data").textContent);
+  const VERDICTS = [
+    { key: "not_ready", label: "Not ready", color: "var(--critical)", icon: "✕" },
+    { key: "start_with_gaps", label: "Start, gaps logged", color: "var(--warning)", icon: "!" },
+    { key: "ready", label: "Ready", color: "var(--good)", icon: "✓" },
+  ];
+  const ROT = [
+    { key: "missing", label: "Missing" },
+    { key: "vague", label: "Vague" },
+    { key: "contradictory", label: "Contradictory" },
+    { key: "stale", label: "Stale" },
+    { key: "trapped_knowledge", label: "Trapped knowledge" },
+  ];
+  const RANGES = [
+    { key: "all", label: "All time", days: null },
+    { key: "30", label: "Last 30 days", days: 30 },
+    { key: "7", label: "Last 7 days", days: 7 },
+  ];
+  let range = "all";
+  const tip = document.getElementById("tip");
+
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === "style") n.setAttribute("style", v);
+      else if (k === "text") n.textContent = v;
+      else n.setAttribute(k, v);
+    }
+    for (const kid of kids) if (kid != null) n.append(kid);
+    return n;
+  }
+  function svgEl(tag, attrs) {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+    return n;
+  }
+  function hover(node, textFn) {
+    node.addEventListener("mousemove", (e) => {
+      tip.textContent = textFn();
+      tip.style.display = "block";
+      const x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
+      tip.style.left = x + "px";
+      tip.style.top = e.clientY + 12 + "px";
+    });
+    node.addEventListener("mouseleave", () => (tip.style.display = "none"));
+  }
+  const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const fmtDate = (iso) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const vInfo = (k) => VERDICTS.find((v) => v.key === k) || VERDICTS[1];
+
+  function filtered() {
+    const r = RANGES.find((x) => x.key === range);
+    if (!r.days) return ALL;
+    const cutoff = Date.now() - r.days * 864e5;
+    return ALL.filter((x) => new Date(x.at).getTime() >= cutoff);
+  }
+
+  function tile(label, value, note) {
+    return el("div", { class: "tile" }, el("div", { class: "label", text: label }), el("div", { class: "value", text: value }), note ? el("div", { class: "note", text: note }) : null);
+  }
+
+  function barCard(title, hint, rows, max) {
+    const card = el("div", { class: "card" }, el("h2", { text: title }), el("p", { class: "hint", text: hint }));
+    for (const row of rows) {
+      const pct = max ? (row.value / max) * 100 : 0;
+      const bar = el("div", { class: "bar", style: `width:${pct}%;background:${row.color};${row.value ? "" : "min-width:0"}` });
+      const name = el("div", { class: "name" });
+      if (row.icon) name.append(el("span", { class: "icon", text: row.icon, "aria-hidden": "true" }));
+      name.append(row.label);
+      const r = el("div", { class: "bar-row" }, name, el("div", { class: "bar-track" }, bar), el("div", { class: "num", text: String(row.value) }));
+      hover(r, () => row.tip);
+      card.append(r);
+    }
+    return card;
+  }
+
+  function scoreChart(runs) {
+    const card = el("div", { class: "card" }, el("h2", { text: "Readiness score per check" }), el("p", { class: "hint", text: "Each dot is one check, oldest on the left. Hover for the story." }));
+    const W = 640, H = 240, L = 34, R = 10, T = 10, B = 26;
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": "Readiness score for each check over time" });
+    for (const y of [0, 25, 50, 75, 100]) {
+      const py = T + (H - T - B) * (1 - y / 100);
+      svg.append(svgEl("line", { x1: L, x2: W - R, y1: py, y2: py, stroke: "var(--grid)", "stroke-width": 1 }));
+      const t = svgEl("text", { x: L - 6, y: py + 4, "text-anchor": "end" }); t.textContent = y; svg.append(t);
+    }
+    const sorted = [...runs].sort((a, b) => a.at.localeCompare(b.at));
+    const n = sorted.length;
+    sorted.forEach((r, i) => {
+      const px = L + (n === 1 ? (W - L - R) / 2 : ((W - L - R) * i) / (n - 1));
+      const py = T + (H - T - B) * (1 - r.score / 100);
+      const v = vInfo(r.verdict);
+      const g = svgEl("g", {});
+      g.append(svgEl("circle", { cx: px, cy: py, r: 12, fill: "transparent" }));
+      g.append(svgEl("circle", { cx: px, cy: py, r: 5, fill: v.color, stroke: "var(--surface-1)", "stroke-width": 2 }));
+      hover(g, () => `${r.story_title}\n${r.score}/100, ${v.label}, ${r.risk} risk\n${fmtDate(r.at)}`);
+      svg.append(g);
+    });
+    if (n) {
+      const f = svgEl("text", { x: L, y: H - 6 }); f.textContent = fmtDate(sorted[0].at); svg.append(f);
+      const l = svgEl("text", { x: W - R, y: H - 6, "text-anchor": "end" }); l.textContent = fmtDate(sorted[n - 1].at); svg.append(l);
+    }
+    card.append(svg);
+    const legend = el("div", { class: "legend" });
+    for (const v of VERDICTS) legend.append(el("span", {}, el("i", { style: `background:${v.color}` }), `${v.icon} ${v.label}`));
+    card.append(legend);
+    return card;
+  }
+
+  function storiesTable(runs) {
+    // Latest check per story, plus how its score moved since the first check.
+    const byStory = new Map();
+    for (const r of [...runs].sort((a, b) => a.at.localeCompare(b.at))) {
+      const s = byStory.get(r.story_id) || { first: r, last: r, count: 0 };
+      s.last = r; s.count++; byStory.set(r.story_id, s);
+    }
+    const card = el("div", { class: "card" }, el("h2", { text: "Stories" }), el("p", { class: "hint", text: "Latest check for each story. Change is the score movement since its first check." }));
+    const table = el("table");
+    table.append(el("thead", {}, el("tr", {}, ...["Story", "Risk", "Verdict", "Score", "Change", "Blocking gaps", "Checks"].map((h, i) => el("th", { class: i >= 3 ? "num" : "", text: h })))));
+    const tbody = el("tbody");
+    const rows = [...byStory.values()].sort((a, b) => a.last.score - b.last.score);
+    for (const s of rows) {
+      const v = vInfo(s.last.verdict);
+      const delta = s.last.score - s.first.score;
+      const pill = el("span", { class: "pill" }, el("span", { class: "icon", text: v.icon, style: `color:${v.color}`, "aria-hidden": "true" }), v.label);
+      const tr = el("tr", {},
+        el("td", { text: s.last.story_title }),
+        el("td", { text: s.last.risk }),
+        el("td", {}, pill),
+        el("td", { class: "num", text: String(s.last.score) }),
+        el("td", { class: "num", text: s.count > 1 ? (delta > 0 ? "+" : "") + delta : "–" }),
+        el("td", { class: "num", text: String(s.last.blocking_gaps) }),
+        el("td", { class: "num", text: String(s.count) }));
+      if (s.last.blocking_areas && s.last.blocking_areas.length) hover(tr, () => "Blocking: " + s.last.blocking_areas.join("; "));
+      tbody.append(tr);
+    }
+    table.append(tbody);
+    card.append(el("div", { class: "table-wrap" }, table));
+    return card;
+  }
+
+  function runsTable(runs) {
+    const card = el("div", { class: "card" }, el("h2", { text: "All checks" }), el("p", { class: "hint", text: "Every logged run, newest first. This is the table view of the charts above." }));
+    const table = el("table");
+    table.append(el("thead", {}, el("tr", {}, ...["When", "Story", "Risk", "Verdict", "Score", "Gaps", "Cost", "Time"].map((h, i) => el("th", { class: i >= 4 ? "num" : "", text: h })))));
+    const tbody = el("tbody");
+    for (const r of [...runs].sort((a, b) => b.at.localeCompare(a.at))) {
+      tbody.append(el("tr", {},
+        el("td", { text: fmtDate(r.at) }),
+        el("td", { text: r.story_title }),
+        el("td", { text: r.risk }),
+        el("td", { text: vInfo(r.verdict).label }),
+        el("td", { class: "num", text: String(r.score) }),
+        el("td", { class: "num", text: `${r.gaps} (${r.blocking_gaps} blocking)` }),
+        el("td", { class: "num", text: r.cost_usd != null ? "$" + r.cost_usd.toFixed(3) : "–" }),
+        el("td", { class: "num", text: r.latency_ms ? (r.latency_ms / 1000).toFixed(1) + "s" : "–" })));
+    }
+    table.append(tbody);
+    card.append(el("div", { class: "table-wrap" }, table));
+    return card;
+  }
+
+  function render() {
+    const runs = filtered();
+    const content = document.getElementById("content");
+    content.replaceChildren();
+    const stories = new Set(ALL.map((r) => r.story_id)).size;
+    document.getElementById("sub").textContent = ALL.length
+      ? `${ALL.length} checks across ${stories} stories, ${fmtDate(ALL.reduce((a, r) => (r.at < a ? r.at : a), ALL[0].at))} to ${fmtDate(ALL.reduce((a, r) => (r.at > a ? r.at : a), ALL[0].at))}`
+      : "No checks logged yet.";
+    if (!runs.length) {
+      content.append(el("div", { class: "empty", text: "No checks in this time range. Run a story through the tool to start filling this in." }));
+      return;
+    }
+    const notReady = runs.filter((r) => r.verdict === "not_ready").length;
+    const costs = runs.map((r) => r.cost_usd).filter((x) => x != null);
+    content.append(el("div", { class: "tiles" },
+      tile("Checks", String(runs.length), `${new Set(runs.map((r) => r.story_id)).size} stories`),
+      tile("Not ready", Math.round((notReady / runs.length) * 100) + "%", `${notReady} of ${runs.length} checks`),
+      tile("Average score", Math.round(avg(runs.map((r) => r.score))) + "/100"),
+      tile("Blocking gaps", avg(runs.map((r) => r.blocking_gaps)).toFixed(1), "per check"),
+      tile("Questions drafted", String(runs.reduce((a, r) => a + r.guesses, 0)), "best guesses to confirm"),
+      tile("Cost per check", costs.length ? "$" + avg(costs).toFixed(3) : "–", runs.some((r) => r.latency_ms) ? (avg(runs.map((r) => r.latency_ms || 0)) / 1000).toFixed(0) + "s average" : null)));
+
+    const vRows = VERDICTS.map((v) => {
+      const c = runs.filter((r) => r.verdict === v.key).length;
+      return { label: v.label, icon: v.icon, color: v.color, value: c, tip: `${v.label}: ${c} of ${runs.length} checks (${Math.round((c / runs.length) * 100)}%)` };
+    });
+    const rotTotals = ROT.map((t) => ({ ...t, value: runs.reduce((a, r) => a + ((r.rot && r.rot[t.key]) || 0), 0) }));
+    const totalGaps = rotTotals.reduce((a, t) => a + t.value, 0);
+    const rRows = rotTotals.sort((a, b) => b.value - a.value).map((t) => ({ label: t.label, color: "var(--seq)", value: t.value, tip: `${t.label}: ${t.value} gaps (${totalGaps ? Math.round((t.value / totalGaps) * 100) : 0}% of all gaps)` }));
+    content.append(el("div", { class: "grid2" },
+      barCard("Verdicts", "How many checks were held, started with gaps, or passed.", vRows, Math.max(...vRows.map((r) => r.value))),
+      barCard("Types of requirements rot", "What kind of gap each one was, across every check.", rRows, Math.max(1, ...rRows.map((r) => r.value)))));
+
+    const riskRows = ["high", "medium", "low"].map((k) => {
+      const rs = runs.filter((r) => r.risk === k);
+      const nr = rs.filter((r) => r.verdict === "not_ready").length;
+      return { label: k[0].toUpperCase() + k.slice(1) + " risk", color: `var(--${k})`, value: rs.length, tip: `${rs.length} ${k} risk checks, ${nr} not ready, average score ${Math.round(avg(rs.map((r) => r.score)))}` };
+    });
+    content.append(el("div", { class: "grid2" }, scoreChart(runs), barCard("Risk mix", "Checks by risk level. Hover to see how many were held.", riskRows, Math.max(1, ...riskRows.map((r) => r.value)))));
+    content.append(el("div", { style: "margin-bottom:16px" }, storiesTable(runs)));
+    content.append(runsTable(runs));
+  }
+
+  const filters = document.getElementById("filters");
+  for (const r of RANGES) {
+    const b = el("button", { type: "button", "aria-pressed": String(r.key === range), text: r.label });
+    b.addEventListener("click", () => {
+      range = r.key;
+      for (const x of filters.children) x.setAttribute("aria-pressed", String(x === b));
+      render();
+    });
+    filters.append(b);
+  }
+  render();
+})();
+</script>
+</body>
+</html>

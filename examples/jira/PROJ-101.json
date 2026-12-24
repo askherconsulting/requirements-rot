@@ -1,0 +1,32 @@
+{
+  "key": "PROJ-101",
+  "names": { "customfield_10050": "Acceptance Criteria" },
+  "fields": {
+    "summary": "Customer can update their delivery address before dispatch",
+    "issuetype": { "name": "Story" },
+    "priority": { "name": "High" },
+    "status": { "name": "Ready for Dev" },
+    "labels": ["checkout", "orders"],
+    "components": [{ "name": "Orders" }],
+    "updated": "2026-11-30T10:15:00.000+0000",
+    "description": {
+      "type": "doc", "version": 1,
+      "content": [
+        { "type": "paragraph", "content": [{ "type": "text", "text": "As a customer I want to change my delivery address after ordering, so that my parcel goes to the right place." }] },
+        { "type": "paragraph", "content": [{ "type": "text", "text": "Only before the order is dispatched." }] }
+      ]
+    },
+    "customfield_10050": {
+      "type": "doc", "version": 1,
+      "content": [
+        { "type": "bulletList", "content": [
+          { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Address can be edited from the order page" }] }] },
+          { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Courier is told about the change" }] }] }
+        ]}
+      ]
+    },
+    "comment": { "comments": [
+      { "author": { "displayName": "Sam (PO)" }, "body": "What about orders split into multiple parcels? Let's discuss at refinement." }
+    ]}
+  }
+}

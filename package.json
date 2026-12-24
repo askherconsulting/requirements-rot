@@ -1,0 +1,22 @@
+{
+  "name": "requirement-rot",
+  "version": "0.1.0",
+  "description": "Requirements readiness check: story in (any format), risk-based score, best guesses and gaps out.",
+  "type": "module",
+  "bin": {
+    "readiness": "src/cli.js"
+  },
+  "scripts": {
+    "check": "node src/cli.js",
+    "examples": "node scripts/run-examples.js",
+    "test": "node --test",
+    "dashboard": "node scripts/build-dashboard.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "zod": "^4.1.0"
+  }
+}
